@@ -1,0 +1,26 @@
+[project]
+name = "inventory-pos-system"
+version = "0.1.0"
+description = "Inventory and point-of-sale portfolio application"
+authors = [
+    {name = "Allen",email = "129114411+allenpotts13@users.noreply.github.com"}
+]
+license = {text = "MIT"}
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi (>=0.141.1,<0.142.0)",
+    "pydantic (>=2.13.5,<3.0.0)",
+    "streamlit (>=1.62.0,<2.0.0)",
+    "pandas (>=3.0.5,<4.0.0)",
+    "plotly (>=7.0.0,<8.0.0)",
+    "requests (>=2.34.2,<3.0.0)",
+    "psycopg2-binary (>=2.9.12,<3.0.0)",
+    "uvicorn (>=0.52.4,<0.53.0)",
+    "python-dotenv (>=1.2.3,<2.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

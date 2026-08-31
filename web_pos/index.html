@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Web POS</title>
+
+    <!-- Security Headers (X-Frame-Options set by server only) -->
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <meta http-equiv="X-XSS-Protection" content="1; mode=block" />
+    <meta
+      http-equiv="Referrer-Policy"
+      content="strict-origin-when-cross-origin"
+    />
+
+    <!-- Configuration Meta Tags (to be injected by server) -->
+    <meta name="api-url" content="http://127.0.0.1:8000" />
+
+    <!-- Preload critical stylesheet -->
+    <link rel="preload" href="./styles.css" as="style" />
+
+    <link rel="stylesheet" href="./styles.css" />
+
+    <!-- Favicon -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏪</text></svg>"
+    />
+  </head>
+  <body>
+    <!-- Login Screen -->
+    <div id="login-screen">
+      <div class="login-container">
+        <div class="logo">🏪 Web POS</div>
+
+        <form id="login-form" autocomplete="off">
+          <div class="form-group">
+            <label for="api-url">API URL</label>
+            <input
+              type="url"
+              id="api-url"
+              class="form-control"
+              placeholder="https://your-api-url.com"
+              required
+              autocomplete="url"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="api-key">API Key</label>
+            <input
+              type="password"
+              id="api-key"
+              class="form-control"
+              placeholder="Enter API Key"
+              autocomplete="current-password"
+            />
+            <small class="login-helper-text">
+              Enter the API key configured for this environment
+            </small>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block">
+            🔐 Connect to System
+          </button>
+        </form>
+
+        <div id="login-alert" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <!-- POS Interface -->
+    <div id="pos-interface" style="display: none">
+      <!-- Header -->
+      <div class="header">
+        <div class="header-logo-title">
+          <span class="header-title"
+            >🏪 Web POS <span class="version">Demo</span></span
+          >
+        </div>
+        <div class="header-actions">
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            aria-label="Toggle theme"
+          >
+            <span id="theme-icon">🌙</span>
+            <span class="theme-toggle-text">Dark Mode</span>
+          </button>
+          <button id="logout-btn" class="btn btn-danger">🚪 Logout</button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="pos">🛒 Point of Sale</button>
+        <button class="tab-btn" data-tab="members">👥 Member Management</button>
+        <button class="tab-btn" data-tab="sales">📊 Sales Reports</button>
+      </div>
+
+      <!-- POS Tab -->
+      <div id="pos-tab" class="tab-content active">
+        <div class="pos-layout">
+          <!-- Products Section -->
+          <div class="products-section">
+            <div class="section-title">📦 Products</div>
+
+            <div class="product-controls">
+              <div class="search-group">
+                <input
+                  type="search"
+                  id="product-search"
+                  class="form-control"
+                  placeholder="🔍 Search products..."
+                  autocomplete="off"
+                />
+              </div>
+
+              <div id="category-filters" class="category-filters">
+                <button class="category-btn active" data-category="all">
+                  All
+                </button>
+                <button class="category-btn" data-category="Shots">
+                  Shots
+                </button>
+                <button class="category-btn" data-category="Beer">Beer</button>
+                <button class="category-btn" data-category="Soda">Soda</button>
+                <button class="category-btn" data-category="Mixed Drinks">
+                  Mixed Drinks
+                </button>
+                <button class="category-btn" data-category="Cards">
+                  Cards
+                </button>
+                <button class="category-btn" data-category="Food">Food</button>
+                <button class="category-btn" data-category="NA">NA</button>
+              </div>
+            </div>
+
+            <div id="products-loading" class="loading" style="display: none">
+              Loading products...
+            </div>
+
+            <div id="products-grid" class="products-grid"></div>
+
+            <div id="pos-alerts" aria-live="polite"></div>
+          </div>
+
+          <!-- Cart Section -->
+          <div class="cart-section">
+            <div class="section-title">🛒 Current Order</div>
+
+            <!-- Member Selection -->
+            <div class="member-section">
+              <label for="member-select">Customer</label>
+              <select id="member-select" class="form-control">
+                <option value="">Guest (Cash Sale)</option>
+                <optgroup label="Members">
+                  <!-- Members loaded dynamically -->
+                </optgroup>
+              </select>
+
+              <div
+                id="member-balance"
+                class="member-balance"
+                style="display: none"
+              >
+                <strong>Account Balance: </strong>
+                <span id="balance-amount">$0.00</span>
+                <span id="balance-status" class="balance-status"></span>
+              </div>
+            </div>
+
+            <!-- Cart Items -->
+            <div id="cart-items" class="cart-items">
+              <div class="empty-cart">
+                Cart is empty<br />
+                <small>Click products to add them</small>
+              </div>
+            </div>
+
+            <!-- Cart Total -->
+            <div id="cart-total" class="cart-total" style="display: none">
+              <div class="total-row">
+                <span>Items:</span>
+                <span id="total-items">0</span>
+              </div>
+              <div class="total-row">
+                <span>Total:</span>
+                <span id="total-amount">$0.00</span>
+              </div>
+            </div>
+
+            <!-- Checkout Section -->
+            <div class="checkout-section">
+              <textarea
+                id="order-note"
+                class="form-control"
+                placeholder="Order notes (optional)..."
+                rows="3"
+              ></textarea>
+              <div class="checkout-actions">
+                <button id="clear-cart-btn" class="btn btn-secondary" disabled>
+                  🗑️ Clear
+                </button>
+
+                <button
+                  id="checkout-btn"
+                  class="btn btn-success btn-block"
+                  disabled
+                >
+                  💳 Process Sale
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Members Tab -->
+      <div id="members-tab" class="tab-content">
+        <div class="member-header">
+          <h2>👥 Member Management</h2>
+
+          <div class="member-header-actions">
+            <input
+              type="search"
+              id="member-search"
+              class="form-control member-search"
+              placeholder="🔍 Search members..."
+            />
+
+            <button id="add-member-btn" class="btn btn-primary">
+              ➕ Add Member
+            </button>
+          </div>
+        </div>
+
+        <div id="member-list" class="member-list">
+          <div class="loading">Click to load members...</div>
+        </div>
+
+        <div id="member-alerts" aria-live="polite"></div>
+      </div>
+
+      <!-- Sales Reporting Tab -->
+      <div id="sales-tab" class="tab-content">
+        <div id="sales-alerts"></div>
+
+        <!-- Sales Header -->
+        <div class="sales-header">
+          <h2>📊 Sales Reports</h2>
+
+          <div class="sales-header-actions">
+            <button id="refresh-sales-btn" class="btn btn-primary">
+              🔄 Refresh
+            </button>
+
+            <input
+              type="date"
+              id="sales-date-picker"
+              class="btn btn-secondary sales-date-picker"
+            />
+          </div>
+        </div>
+
+        <!-- Quick Stats Cards -->
+        <div class="sales-stats-grid">
+          <!-- Today's Sales -->
+          <div class="card gradient-green">
+            <h3>Today's Sales</h3>
+            <div id="today-revenue" class="stat-value">$0.00</div>
+            <div id="today-transactions" class="stat-label">0 transactions</div>
+          </div>
+          <!-- Guest Sales -->
+          <div class="card gradient-gray">
+            <h3 id="guest-sales-label">Guest Sales Today</h3>
+            <div id="guest-sales-total" class="stat-value">$0.00</div>
+            <div id="guest-sales-count" class="stat-label">0 transactions</div>
+          </div>
+          <!-- Member Sales -->
+          <div class="card gradient-teal">
+            <h3 id="member-sales-label">Member Sales Today</h3>
+            <div id="member-sales-total" class="stat-value">$0.00</div>
+            <div id="member-sales-count" class="stat-label">0 transactions</div>
+          </div>
+
+          <!-- This Month -->
+          <div class="card gradient-blue">
+            <h3>This Month</h3>
+            <div id="month-revenue" class="stat-value">$0.00</div>
+            <div id="month-transactions" class="stat-label">0 transactions</div>
+          </div>
+
+          <!-- Average Transaction -->
+          <div class="card gradient-orange">
+            <h3>Avg Transaction</h3>
+            <div id="avg-transaction" class="stat-value">$0.00</div>
+            <div id="active-days" class="stat-label">0 active days</div>
+          </div>
+
+          <!-- Best Day -->
+          <div class="card gradient-purple">
+            <h3>Best Day</h3>
+            <div id="best-day-revenue" class="stat-value">$0.00</div>
+            <div id="best-day-date" class="stat-label">No data</div>
+          </div>
+        </div>
+
+        <!-- Daily vs Monthly Toggle -->
+        <div class="sales-view-toggle">
+          <div class="tab-container">
+            <button class="tab-btn active" id="daily-view-btn">
+              📅 Daily View
+            </button>
+            <button class="tab-btn" id="monthly-view-btn">
+              📆 Monthly View
+            </button>
+          </div>
+        </div>
+
+        <!-- Daily Sales View -->
+        <div id="daily-sales-view" class="sales-view">
+          <div class="daily-sales-grid">
+            <!-- Payment Methods -->
+            <div class="card">
+              <h3>💳 Payment Methods</h3>
+              <div id="daily-payment-methods" class="payment-methods">
+                <div class="loading">Loading payment data...</div>
+              </div>
+            </div>
+
+            <!-- Top Products -->
+            <div class="card">
+              <h3>🏆 Top Products Today</h3>
+              <div id="daily-top-products" class="top-products">
+                <div class="loading">Loading product data...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Monthly Sales View (Hidden by default) -->
+        <div id="monthly-sales-view" class="sales-view" style="display: none">
+          <div class="monthly-sales-grid">
+            <!-- Monthly Chart Area -->
+            <div class="card">
+              <h3>📈 Daily Revenue This Month</h3>
+              <div id="monthly-chart" class="monthly-chart">
+                <div>Sales chart will be displayed here</div>
+              </div>
+            </div>
+
+            <div class="monthly-summary-grid">
+              <!-- Monthly Payment Methods -->
+              <div class="card">
+                <h3>💳 Payment Methods (Month)</h3>
+                <div id="monthly-payment-methods" class="payment-methods">
+                  <div class="loading">Loading payment data...</div>
+                </div>
+              </div>
+
+              <!-- Monthly Top Products -->
+              <div class="card">
+                <h3>🏆 Top Products (Month)</h3>
+                <div id="monthly-top-products" class="top-products">
+                  <div class="loading">Loading product data...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Transaction History -->
+        <section class="transaction-history-section">
+          <div class="transaction-history-header">
+            <div>
+              <h3>🧾 Activity History</h3>
+              <p>Review guest sales, member tab activity, and payments.</p>
+            </div>
+
+            <button
+              id="refresh-transactions-btn"
+              class="btn btn-secondary"
+              type="button"
+            >
+              🔄 Refresh
+            </button>
+          </div>
+
+          <!-- Transaction Filters -->
+          <div class="transaction-filters">
+            <div class="form-group">
+              <label for="transaction-start-date">From</label>
+              <input
+                type="date"
+                id="transaction-start-date"
+                class="form-control"
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="transaction-end-date">To</label>
+              <input
+                type="date"
+                id="transaction-end-date"
+                class="form-control"
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="transaction-payment-filter">Payment</label>
+              <select id="transaction-payment-filter" class="form-control">
+                <option value="">All Payment Types</option>
+                <option value="cash">Cash</option>
+                <option value="tab">Tab</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="transaction-member-filter">Customer</label>
+              <select id="transaction-member-filter" class="form-control">
+                <option value="">All Customers</option>
+              </select>
+            </div>
+
+            <div class="form-group transaction-filter-actions">
+              <button
+                id="clear-transaction-filters"
+                class="btn btn-secondary"
+                type="button"
+              >
+                Clear Filters
+              </button>
+            </div>
+          </div>
+
+          <!-- Transaction Table -->
+          <div class="transactions-table-wrapper">
+            <table class="transactions-table">
+              <thead>
+                <tr>
+                  <th>Date / Time</th>
+                  <th>Reference</th>
+                  <th>Customer</th>
+                  <th>Type</th>
+                  <th>Payment</th>
+                  <th>Total</th>
+                  <th></th>
+                </tr>
+              </thead>
+
+              <tbody id="transaction-history-body">
+                <tr>
+                  <td colspan="7">Loading transactions...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="transaction-modal" class="modal" style="display: none">
+      <div class="modal-content transaction-modal-content">
+        <div class="modal-header">
+          <h2 id="transaction-modal-title">Transaction Details</h2>
+
+          <button id="close-transaction-modal" class="modal-close">
+            &times;
+          </button>
+        </div>
+
+        <div id="transaction-summary"></div>
+
+        <div class="transactions-table-wrapper">
+          <table class="transactions-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Category</th>
+                <th>Qty</th>
+                <th>Unit Price</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+
+            <tbody id="transaction-items-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Member Modal -->
+    <div id="member-modal" class="modal" style="display: none">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="member-modal-title" class="modal-title">Add New Member</h3>
+          <button
+            id="close-member-modal"
+            class="modal-close"
+            aria-label="Close"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form id="member-form">
+          <div class="form-group">
+            <label for="member-first-name">First Name *</label>
+            <input
+              type="text"
+              id="member-first-name"
+              class="form-control"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="member-last-name">Last Name *</label>
+            <input
+              type="text"
+              id="member-last-name"
+              class="form-control"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="member-road-name">Road Name</label>
+            <input
+              type="text"
+              id="member-road-name"
+              class="form-control"
+              placeholder="For Patch members"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="member-email">Email</label>
+            <input type="email" id="member-email" class="form-control" />
+          </div>
+
+          <div class="form-group">
+            <label for="member-phone">Phone</label>
+            <input type="tel" id="member-phone" class="form-control" />
+          </div>
+
+          <div class="form-group">
+            <label for="member-membership-type">Membership Type *</label>
+            <select id="member-membership-type" class="form-control" required>
+              <option value="">Select type...</option>
+              <option value="Patch">Patch</option>
+              <option value="Prospect">Prospect</option>
+              <option value="Hangaround">Hangaround</option>
+              <option value="Support">Support</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="member-credit-limit">Credit Limit</label>
+            <input
+              type="number"
+              id="member-credit-limit"
+              class="form-control"
+              value="100"
+              min="0"
+              step="0.01"
+            />
+          </div>
+        </form>
+
+        <div class="modal-actions">
+          <button id="cancel-member" class="btn btn-secondary" type="button">
+            Cancel
+          </button>
+          <button
+            id="save-member"
+            class="btn btn-primary"
+            type="submit"
+            form="member-form"
+          >
+            Save Member
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Member Details Modal -->
+    <div id="member-details-modal" class="modal" style="display: none">
+      <div class="modal-content member-details-modal-content">
+        <div class="modal-header">
+          <h2 id="member-details-title">👁️ Member Details</h2>
+
+          <button
+            id="close-member-details-modal"
+            class="modal-close"
+            type="button"
+            aria-label="Close member details"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div id="member-details-summary">
+          <div class="loading">Loading member details...</div>
+        </div>
+
+        <div class="member-details-section">
+          <h3>📋 Account Activity</h3>
+
+          <div class="transactions-table-wrapper">
+            <table class="transactions-table">
+              <thead>
+                <tr>
+                  <th>Date / Time</th>
+                  <th>Type</th>
+                  <th>Payment</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+
+              <tbody id="member-details-activity">
+                <tr>
+                  <td colspan="4">Loading activity...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button
+            id="member-details-edit-btn"
+            class="btn btn-primary"
+            type="button"
+          >
+            ✏️ Edit Member
+          </button>
+
+          <button
+            id="member-details-payment-btn"
+            class="btn btn-success"
+            type="button"
+          >
+            💰 Record Payment
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Payment Modal -->
+    <div id="payment-modal" class="modal" style="display: none">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 class="modal-title">💰 Record Payment</h3>
+          <button
+            id="close-payment-modal"
+            class="modal-close"
+            aria-label="Close"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div id="payment-member-info"></div>
+
+        <form id="payment-form">
+          <div class="form-group">
+            <label for="payment-amount">Payment Amount *</label>
+            <input
+              type="number"
+              id="payment-amount"
+              class="form-control"
+              step="0.01"
+              min="0.01"
+              required
+              placeholder="0.00"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="payment-note">Note</label>
+            <textarea
+              id="payment-note"
+              class="form-control"
+              rows="3"
+              placeholder="Payment description (optional)"
+            ></textarea>
+          </div>
+        </form>
+
+        <div class="modal-actions">
+          <button id="cancel-payment" class="btn btn-secondary" type="button">
+            Cancel
+          </button>
+          <button
+            id="save-payment"
+            class="btn btn-success"
+            type="submit"
+            form="payment-form"
+          >
+            Process Payment
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Load JavaScript - deferred for performance -->
+    <script src="./config.js" defer></script>
+
+    <script src="./main.js" defer></script>
+    <script src="./js/members.js" defer></script>
+    <script src="./js/sales.js" defer></script>
+    <script src="./js/pos.js" defer></script>
+    <script src="./js/bootstrap.js" defer></script>
+  </body>
+</html>
