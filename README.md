@@ -30,7 +30,7 @@ Sales can be processed for guests or charged to member accounts. Products can be
 - Inventory adjustments and transaction history
 - Low-stock monitoring
 - Sales and transaction reporting
-- REST API with API-key authentication
+- REST API with API-key authentication and endpoint-specific rate limiting
 - Separate Streamlit management interface
 
 ---
@@ -211,6 +211,7 @@ src/
 ├── app.py
 ├── auth.py
 ├── database.py
+├── rate_limit.py
 │
 ├── models/
 │   ├── bar.py
@@ -463,6 +464,35 @@ Protected API routes use API-key authentication.
 
 ---
 
+# Security
+
+The application includes several safeguards for protecting API access and sensitive configuration:
+
+- **API-key authentication** protects FastAPI endpoints from unauthenticated access.
+- **Environment-based secrets** keep database credentials, API keys, and application passwords out of source code.
+- **Constant-time credential comparison** is used when validating authentication values.
+- **Endpoint-specific rate limiting** helps protect the API from excessive requests and basic abuse.
+- **Configurable CORS policies** allow browser access to be restricted to approved origins.
+- **Pydantic validation** validates incoming API request data.
+- **Parameterized SQL queries** are used for database operations rather than constructing queries from raw user input.
+
+## Rate Limiting
+
+Rate-limit policies are centralized in `src/rate_limit.py` and applied based on the type of API operation.
+
+| Operation | Limit |
+|---|---:|
+| Read operations | 120 requests/minute |
+| Write operations | 30 requests/minute |
+| Sales and payment transactions | 20 requests/minute |
+| Delete operations | 10 requests/minute |
+
+Clients that exceed an endpoint's configured limit receive an HTTP `429 Too Many Requests` response.
+
+Sensitive configuration is supplied through environment variables. The repository includes `.env.example` with placeholder values for local setup, while actual environment files and Streamlit secrets are excluded from version control.
+
+---
+
 # Project Status
 
 The core application workflow is currently functional.
@@ -480,6 +510,7 @@ The core application workflow is currently functional.
 - [x] Low-stock monitoring
 - [x] Sales and transaction history
 - [x] FastAPI REST API
+- [x] API authentication and rate limiting
 - [x] Streamlit inventory management
 - [x] PostgreSQL persistence
 - [ ] Automated test suite
