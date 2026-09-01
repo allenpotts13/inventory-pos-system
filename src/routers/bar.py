@@ -5,7 +5,9 @@ Handles bar products, pricing, recipes,
 and bar sales operations.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from src.rate_limit import READ_LIMIT, TRANSACTION_LIMIT, WRITE_LIMIT, limiter
 
 from src.auth import get_api_key
 from src.database import run_query, transaction
@@ -23,7 +25,8 @@ router = APIRouter(
 )
 
 @router.get("/bar/products")
-async def get_bar_products():
+@limiter.limit(READ_LIMIT)
+async def get_bar_products(request: Request):
     """Get all bar products with recipes"""
     try:
         result = run_query("SELECT * FROM vw_bar_products_with_recipes", fetchall=True)
@@ -32,7 +35,8 @@ async def get_bar_products():
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/bar/products/{product_id}")
-async def get_bar_product(product_id: int):
+@limiter.limit(READ_LIMIT)
+async def get_bar_product(request: Request, product_id: int):
     """Get specific bar product with recipe details"""
     try:
         product = run_query("SELECT * FROM bar_products WHERE id = %s", (product_id,), fetchone=True)
@@ -57,7 +61,8 @@ async def get_bar_product(product_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/bar/products")
-async def create_bar_product(product: BarProduct):
+@limiter.limit(WRITE_LIMIT)
+async def create_bar_product(request: Request, product: BarProduct):
     """Create new bar product"""
     try:
         result = run_query(
@@ -71,7 +76,8 @@ async def create_bar_product(product: BarProduct):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.put("/bar/products/{product_id}")
-async def update_bar_product(product_id: int, product: BarProduct):
+@limiter.limit(WRITE_LIMIT)
+async def update_bar_product(request: Request, product_id: int, product: BarProduct):
     """Update existing bar product (including price)"""
     try:
         # First check if product exists
@@ -95,7 +101,8 @@ async def update_bar_product(product_id: int, product: BarProduct):
 
 
 @router.patch("/bar/products/{product_id}/price")
-async def update_bar_product_price(product_id: int, price_update: PriceUpdate):
+@limiter.limit(WRITE_LIMIT)
+async def update_bar_product_price(request: Request, product_id: int, price_update: PriceUpdate):
     """Update only the price of a bar product"""
     try:
         # Check if product exists
@@ -112,7 +119,8 @@ async def update_bar_product_price(product_id: int, price_update: PriceUpdate):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/bar/recipes")
-async def create_recipe(recipe: Recipe):
+@limiter.limit(WRITE_LIMIT)
+async def create_recipe(request: Request, recipe: Recipe):
     """Create recipe for a bar product"""
     try:
         run_query(
@@ -127,7 +135,8 @@ async def create_recipe(recipe: Recipe):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/bar/sales")
-async def create_bar_sale(sale: BarSale):
+@limiter.limit(TRANSACTION_LIMIT)
+async def create_bar_sale(request: Request, sale: BarSale):
     """Create bar sale with automatic inventory depletion atomically."""
     try:
         if not sale.items:

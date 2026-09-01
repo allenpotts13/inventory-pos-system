@@ -9,7 +9,9 @@ inventory adjustments, and usage reporting.
 
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from src.rate_limit import READ_LIMIT, WRITE_LIMIT, limiter
 
 from src.auth import get_api_key
 from src.database import run_query
@@ -72,7 +74,8 @@ def apply_inventory_delta(
 
 
 @router.get("/stock", response_model=List[StockLevel])
-async def get_stock_levels():
+@limiter.limit(READ_LIMIT)
+async def get_stock_levels(request: Request):
     """Get current stock levels"""
     try:
         rows = run_query("SELECT * FROM vw_stock ORDER BY name", fetchall=True) or []
@@ -91,7 +94,8 @@ async def get_stock_levels():
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/stock/bulk")
-async def get_bulk_stock():
+@limiter.limit(READ_LIMIT)
+async def get_bulk_stock(request: Request):
     """Get stock levels for all active products in a single request - Performance Optimized"""
     try:
         # Get all active bar products
@@ -173,7 +177,8 @@ async def get_bulk_stock():
         raise HTTPException(status_code=500, detail=f"Failed to get bulk stock: {str(e)}")
 
 @router.get("/stock/{product_id}")
-async def get_product_stock(product_id: int):
+@limiter.limit(READ_LIMIT)
+async def get_product_stock(request: Request, product_id: int):
     """Get stock level for specific bar product based on recipe ingredients"""
     try:
         # Get bar product info
@@ -227,7 +232,8 @@ async def get_product_stock(product_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/inventory/items")
-async def get_inventory_items():
+@limiter.limit(READ_LIMIT)
+async def get_inventory_items(request: Request):
     """Get all inventory items with current quantities"""
     try:
         result = run_query("SELECT * FROM vw_inventory_status ORDER BY category, name", fetchall=True)
@@ -236,7 +242,8 @@ async def get_inventory_items():
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/inventory/items/{item_id}")
-async def get_inventory_item(item_id: int):
+@limiter.limit(READ_LIMIT)
+async def get_inventory_item(request: Request, item_id: int):
     """Get specific inventory item details"""
     try:
         result = run_query("SELECT * FROM vw_inventory_status WHERE id = %s", (item_id,), fetchone=True)
@@ -249,7 +256,8 @@ async def get_inventory_item(item_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/inventory/items")
-async def create_inventory_item(item: InventoryItem):
+@limiter.limit(WRITE_LIMIT)
+async def create_inventory_item(request: Request, item: InventoryItem):
     """Create new inventory item"""
     try:
         result = run_query(
@@ -263,7 +271,8 @@ async def create_inventory_item(item: InventoryItem):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/inventory/low-stock")
-async def get_low_stock_items():
+@limiter.limit(READ_LIMIT)
+async def get_low_stock_items(request: Request):
     """Get items below par level"""
     try:
         result = run_query("SELECT * FROM vw_inventory_status WHERE below_par = true ORDER BY qty_ml ASC", fetchall=True)
@@ -272,7 +281,8 @@ async def get_low_stock_items():
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/inventory/transactions")
-async def create_inventory_transaction(transaction: InventoryTransaction):
+@limiter.limit(WRITE_LIMIT)
+async def create_inventory_transaction(request: Request, transaction: InventoryTransaction):
     try:
         row = apply_inventory_delta(
             inventory_item_id=transaction.inventory_item_id,
@@ -300,7 +310,8 @@ async def create_inventory_transaction(transaction: InventoryTransaction):
 
 
 @router.get("/inventory/usage")
-async def get_inventory_usage():
+@limiter.limit(READ_LIMIT)
+async def get_inventory_usage(request: Request):
     """Get inventory usage for last 7 days"""
     try:
         result = run_query("SELECT * FROM vw_usage_last_7d", fetchall=True)

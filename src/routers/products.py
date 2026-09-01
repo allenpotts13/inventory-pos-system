@@ -7,7 +7,9 @@ and product category operations.
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from src.rate_limit import READ_LIMIT, limiter
 
 from src.auth import get_api_key
 from src.database import run_query
@@ -20,7 +22,8 @@ router = APIRouter(
 )
 
 @router.get("/categories", response_model=List[str])
-async def get_categories():
+@limiter.limit(READ_LIMIT)
+async def get_categories(request: Request):
     """Get all product categories"""
     try:
         rows = run_query(
@@ -32,7 +35,12 @@ async def get_categories():
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/products", response_model=List[Product])
-async def get_products(category: Optional[str] = None, active_only: bool = True):
+@limiter.limit(READ_LIMIT)
+async def get_products(
+    request: Request,
+    category: Optional[str] = None, 
+    active_only: bool = True
+):
     """Get all bar products from PostgreSQL, formatted for POS compatibility"""
     try:
         # Build query based on filters
@@ -72,7 +80,8 @@ async def get_products(category: Optional[str] = None, active_only: bool = True)
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/products/{product_id}", response_model=Product)
-async def get_product(product_id: int):
+@limiter.limit(READ_LIMIT)
+async def get_product(request: Request, product_id: int):
     try:
         row = run_query(
             "SELECT id, name, category, price_cents, is_active FROM bar_products WHERE id = %s",

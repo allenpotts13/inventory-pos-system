@@ -4,6 +4,10 @@ REST API endpoints for POS system integration - PostgreSQL Version
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+
+from src.rate_limit import limiter
 
 import os
 
@@ -22,6 +26,13 @@ app = FastAPI(
     title="Inventory & POS API",
     description="REST API for inventory, sales, and POS integration",
     version="1.0.0"
+)
+
+app.state.limiter = limiter
+
+app.add_exception_handler(
+    RateLimitExceeded,
+    _rate_limit_exceeded_handler,
 )
 
 # Add CORS middleware to allow web browser connections

@@ -11,7 +11,9 @@ from datetime import date as date_obj, datetime
 from decimal import Decimal
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from src.rate_limit import READ_LIMIT, TRANSACTION_LIMIT, limiter
 
 from src.auth import get_api_key
 from src.database import run_query, transaction
@@ -24,7 +26,8 @@ router = APIRouter(
 )
 
 @router.post("/sales")
-async def record_sale(sale: Sale):
+@limiter.limit(TRANSACTION_LIMIT)
+async def record_sale(request: Request, sale: Sale):
     """Record a guest sale atomically."""
 
     if not sale.items:
@@ -146,7 +149,8 @@ async def record_sale(sale: Sale):
 # Sales Reporting Endpoints
 
 @router.get("/sales/daily")
-async def get_daily_sales(date: str = None):
+@limiter.limit(READ_LIMIT)
+async def get_daily_sales(request: Request, date: str = None):
     """Get daily sales summary for a specific date (YYYY-MM-DD) or today if not specified"""
     try:
         # Use today's date if not specified
@@ -235,7 +239,12 @@ async def get_daily_sales(date: str = None):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/sales/monthly")
-async def get_monthly_sales(year: int = None, month: int = None):
+@limiter.limit(READ_LIMIT)
+async def get_monthly_sales(
+    request: Request, 
+    year: int = None, 
+    month: int = None
+):
     """Get monthly sales summary for a specific year/month or current month if not specified"""
     try:
         # Default to current month
@@ -353,7 +362,8 @@ async def get_monthly_sales(year: int = None, month: int = None):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/sales/transactions/{sale_id}")
-async def get_transaction_details(sale_id: int):
+@limiter.limit(READ_LIMIT)
+async def get_transaction_details(request: Request, sale_id: int):
     """
     Get a sale and all line items associated with it.
     """
@@ -441,7 +451,9 @@ async def get_transaction_details(sale_id: int):
     }
 
 @router.get("/activity")
+@limiter.limit(READ_LIMIT)
 async def get_activity_ledger(
+    request: Request,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     member_id: Optional[int] = None,
@@ -610,7 +622,8 @@ async def get_activity_ledger(
 
     
 @router.post("/sales/member")
-async def record_member_sale(sale: MemberSale):
+@limiter.limit(TRANSACTION_LIMIT)
+async def record_member_sale(request: Request, sale: MemberSale):
     """Record a member sale and update the member tab atomically."""
 
     if not sale.items:

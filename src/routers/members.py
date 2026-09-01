@@ -7,7 +7,9 @@ payments, and member account activity.
 
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from src.rate_limit import DELETE_LIMIT, READ_LIMIT, TRANSACTION_LIMIT, WRITE_LIMIT, limiter
 
 from src.auth import get_api_key
 from src.database import run_query, transaction
@@ -27,7 +29,8 @@ router = APIRouter(
 # Member Management Endpoints
 
 @router.get("", response_model=List[Member])
-async def get_members():
+@limiter.limit(READ_LIMIT)
+async def get_members(request: Request):
     """Get all active members"""
     try:
         rows = run_query(
@@ -53,7 +56,8 @@ async def get_members():
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/accounts", response_model=List[MemberAccount])
-async def get_member_accounts():
+@limiter.limit(READ_LIMIT)
+async def get_member_accounts(request: Request):
     """Get all member account balances"""
     try:
         rows = run_query("SELECT * FROM vw_member_accounts", fetchall=True) or []
@@ -73,7 +77,8 @@ async def get_member_accounts():
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/{member_id}")
-async def get_member(member_id: int):
+@limiter.limit(READ_LIMIT)
+async def get_member(request: Request, member_id: int):
     """Get specific member by ID"""
     try:
         row = run_query(
@@ -100,7 +105,8 @@ async def get_member(member_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/{member_id}/account")
-async def get_member_account(member_id: int):
+@limiter.limit(READ_LIMIT)
+async def get_member_account(request: Request, member_id: int):
     """Get specific member account details"""
     try:
         row = run_query(
@@ -125,7 +131,9 @@ async def get_member_account(member_id: int):
         raise HTTPException(status_code=500, detail=str(e))
     
 @router.post("/{member_id}/payment")
+@limiter.limit(TRANSACTION_LIMIT)
 async def record_member_payment(
+    request: Request,
     member_id: int,
     payment: MemberPayment,
 ):
@@ -252,7 +260,8 @@ async def record_member_payment(
         )
     
 @router.post("")
-async def create_member(member: NewMember):
+@limiter.limit(WRITE_LIMIT)
+async def create_member(request: Request, member: NewMember):
     """Create a new member and associated account atomically."""
 
     try:
@@ -363,7 +372,9 @@ async def create_member(member: NewMember):
         )
 
 @router.put("/{member_id}")
+@limiter.limit(WRITE_LIMIT)
 async def update_member(
+    request: Request,
     member_id: int,
     member: NewMember,
 ):
@@ -454,7 +465,12 @@ async def update_member(
         )
 
 @router.patch("/{member_id}/status")
-async def toggle_member_status(member_id: int, active: bool = True):
+@limiter.limit(WRITE_LIMIT)
+async def toggle_member_status(
+    request: Request, 
+    member_id: int, 
+    active: bool = True
+):
     """Activate or deactivate a member"""
     try:
         # Check if member exists
@@ -477,7 +493,8 @@ async def toggle_member_status(member_id: int, active: bool = True):
         raise HTTPException(status_code=500, detail=f"Failed to update member status: {str(e)}")
 
 @router.delete("/{member_id}")
-async def delete_member(member_id: int):
+@limiter.limit(DELETE_LIMIT)
+async def delete_member(request: Request, member_id: int):
     """Delete a member and account atomically."""
 
     try:
